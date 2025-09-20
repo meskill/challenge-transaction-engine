@@ -48,8 +48,8 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
-    use rust_decimal::dec;
     use pretty_assertions::assert_eq;
+    use rust_decimal::dec;
 
     use super::*;
 
@@ -65,7 +65,7 @@ mod tests {
     }
 
     #[test]
-    fn test_client_serialization() {
+    fn test_client_serialization_json() {
         let clients = vec![
             Client {
                 id: ClientId::from(5),
@@ -102,6 +102,43 @@ mod tests {
     "locked": true
   }
 ]"#
+        );
+    }
+
+    #[test]
+    fn test_client_serialization_csv() {
+        let clients = vec![
+            Client {
+                id: ClientId::from(5),
+                available: Amount::from(dec!(100.23)),
+                held: Amount::from(dec!(15.18)),
+                total: Amount::from(dec!(115.41)),
+                locked: false,
+            },
+            Client {
+                id: ClientId::from(7),
+                available: Amount::from(dec!(77.33)),
+                held: Amount::from(dec!(25.18)),
+                total: Amount::from(dec!(3.5)),
+                locked: true,
+            },
+        ];
+
+        let mut buf = Vec::new();
+        let mut writer = csv::Writer::from_writer(&mut buf);
+
+        for client in &clients {
+            writer.serialize(client).unwrap();
+        }
+
+        drop(writer);
+
+        assert_eq!(
+            str::from_utf8(&buf).unwrap(),
+            r#"client,available,held,total,locked
+5,100.23,15.18,115.41,false
+7,77.33,25.18,3.5,true
+"#
         );
     }
 }

@@ -13,19 +13,6 @@ use crate::types::{Amount, ClientId};
 #[serde(transparent)]
 pub struct TxId(u32);
 
-/// Represents a dispute-related transaction.
-#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub enum Dispute {
-    #[display("DisputeInit(client: {client}, tx: {tx})")]
-    Dispute { client: ClientId, tx: TxId },
-    #[display("DisputeResolve(client: {client}, tx: {tx})")]
-    Resolve { client: ClientId, tx: TxId },
-    #[display("DisputeChargeback(client: {client}, tx: {tx})")]
-    Chargeback { client: ClientId, tx: TxId },
-}
-
-/// Represents a transaction: deposit, withdraw, or dispute-related.
 #[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Transaction {
@@ -41,8 +28,37 @@ pub enum Transaction {
         tx: TxId,
         amount: Amount,
     },
-    #[serde(untagged)]
+}
+
+/// Represents a dispute-related transaction.
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Dispute {
+    #[display("DisputeInit(client: {client}, tx: {tx})")]
+    Dispute { client: ClientId, tx: TxId },
+    #[display("DisputeResolve(client: {client}, tx: {tx})")]
+    Resolve { client: ClientId, tx: TxId },
+    #[display("DisputeChargeback(client: {client}, tx: {tx})")]
+    Chargeback { client: ClientId, tx: TxId },
+}
+
+/// Represents a transaction: deposit, withdraw, or dispute-related.
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TransactionUpdate {
+    Transaction(Transaction),
     Dispute(Dispute),
+}
+
+impl TransactionUpdate {
+    /// Create a `TransactionUpdate` from a csv deserialized record.
+    ///
+    /// Used as a workaround for the issue of `csv` + `serde` not supporting enums properly
+    /// See [issue](https://github.com/BurntSushi/rust-csv/issues/211)
+    pub fn from_csv_record(record: serde_json::Map<String, serde_json::Value>) -> Result<Self, serde_json::Error> {
+        let json_value = serde_json::Value::Object(record.into());
+        Ok(serde_json::from_value(json_value)?)
+    }
 }
 
 #[cfg(test)]
@@ -63,7 +79,7 @@ mod tests {
 
     #[test]
     fn test_transaction_deserialization() {
-        let txs: Vec<Transaction> = serde_json::from_str(
+        let txs: Vec<TransactionUpdate> = serde_json::from_str(
             r#"[
                 {"type": "deposit", "client": 1, "tx": 2, "amount": 100.23},
                 {"type": "withdrawal", "client": 3, "tx": 5, "amount": 100.23},
@@ -77,28 +93,81 @@ mod tests {
         assert_eq!(
             txs,
             vec![
-                Transaction::Deposit {
+                TransactionUpdate::Transaction(Transaction::Deposit {
                     client: ClientId::from(1),
                     tx: TxId::from(2),
                     amount: Amount::from(dec!(100.23))
-                },
-                Transaction::Withdrawal {
+                }),
+                TransactionUpdate::Transaction(Transaction::Withdrawal {
                     client: ClientId::from(3),
                     tx: TxId::from(5),
                     amount: Amount::from(dec!(100.23))
-                },
-                Transaction::Dispute(Dispute::Dispute {
+                }),
+                TransactionUpdate::Dispute(Dispute::Dispute {
                     client: ClientId::from(7),
                     tx: TxId::from(11)
                 }),
-                Transaction::Dispute(Dispute::Resolve {
+                TransactionUpdate::Dispute(Dispute::Resolve {
                     client: ClientId::from(13),
                     tx: TxId::from(17)
                 }),
-                Transaction::Dispute(Dispute::Chargeback {
+                TransactionUpdate::Dispute(Dispute::Chargeback {
                     client: ClientId::from(19),
                     tx: TxId::from(23)
                 })
+            ]
+        );
+    }
+
+    #[test]
+    fn test_transaction_deserialization_csv() {
+        let mut rdr = csv::ReaderBuilder::new()
+            .trim(csv::Trim::All)
+            .flexible(true)
+            .from_reader(
+                r#"type, client, tx, amount
+deposit, 1, 2, 100.23
+withdrawal, 3, 5, 15.5
+dispute, 7, 11,
+resolve, 13, 17,
+chargeback, 19, 23,
+"#
+                .as_bytes(),
+            );
+
+        let records = rdr.deserialize();
+
+        let txs: Vec<TransactionUpdate> = records
+            .map(|r| {
+                TransactionUpdate::from_csv_record(r.unwrap()).unwrap()
+            })
+            .collect();
+
+        assert_eq!(
+            txs,
+            vec![
+                TransactionUpdate::Transaction(Transaction::Deposit {
+                    client: ClientId::from(1),
+                    tx: TxId::from(2),
+                    amount: Amount::from(dec!(100.23))
+                }),
+                TransactionUpdate::Transaction(Transaction::Withdrawal {
+                    client: ClientId::from(3),
+                    tx: TxId::from(5),
+                    amount: Amount::from(dec!(15.5))
+                }),
+                TransactionUpdate::Dispute(Dispute::Dispute {
+                    client: ClientId::from(7),
+                    tx: TxId::from(11)
+                }),
+                TransactionUpdate::Dispute(Dispute::Resolve {
+                    client: ClientId::from(13),
+                    tx: TxId::from(17)
+                }),
+                TransactionUpdate::Dispute(Dispute::Chargeback {
+                    client: ClientId::from(19),
+                    tx: TxId::from(23)
+                }),
             ]
         );
     }
