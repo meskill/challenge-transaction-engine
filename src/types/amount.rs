@@ -19,7 +19,9 @@
     Deserialize,
     Default,
     Add,
+    AddAssign,
     Sub,
+    SubAssign,
 )]
 #[serde(transparent)]
 pub struct Amount(rust_decimal::Decimal);

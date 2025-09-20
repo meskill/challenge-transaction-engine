@@ -25,10 +25,10 @@ pub enum TransactionType {
 #[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
 #[display("Transaction(client: {client}, tx: {tx}, type: {transaction})")]
 pub struct Transaction {
-    tx: TxId,
-    client: ClientId,
+    pub tx: TxId,
+    pub client: ClientId,
     #[serde(flatten)]
-    transaction: TransactionType,
+    pub transaction: TransactionType,
 }
 
 /// Represents a dispute-related transaction.
@@ -46,10 +46,10 @@ pub enum DisputeType {
 #[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
 #[display("Dispute(type: {dispute}, client: {client}, tx: {tx})")]
 pub struct Dispute {
-    tx: TxId,
-    client: ClientId,
+    pub tx: TxId,
+    pub client: ClientId,
     #[serde(flatten)]
-    dispute: DisputeType,
+    pub dispute: DisputeType,
 }
 
 /// Represents a transaction: deposit, withdraw, or dispute-related.

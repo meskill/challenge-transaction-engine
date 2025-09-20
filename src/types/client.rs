@@ -10,6 +10,7 @@ use crate::types::Amount;
 /// let client_id = ClientId::from(5);
 /// ```
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, Display, From, Serialize, Deserialize)]
+#[cfg_attr(test, derive(PartialOrd, Ord))]
 #[display("ClientId({_0})")]
 #[serde(transparent)]
 pub struct ClientId(u16);
@@ -25,10 +26,10 @@ pub struct ClientId(u16);
 #[serde(into = "ClientSerialized")]
 pub struct Client {
     #[serde(rename = "client")]
-    id: ClientId,
-    available: Amount,
-    held: Amount,
-    locked: bool,
+    pub id: ClientId,
+    pub available: Amount,
+    pub held: Amount,
+    pub locked: bool,
 }
 
 /// Custom serialization intermediate type for `Client` to serialize calculated `total` field.
