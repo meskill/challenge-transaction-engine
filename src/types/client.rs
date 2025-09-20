@@ -1,0 +1,107 @@
+use crate::types::Amount;
+
+/// Represents a client's ID.
+///
+/// Clients are represented by u16 integers
+///
+/// ```rust
+/// use challenge_transaction_engine::types::ClientId;
+///
+/// let client_id = ClientId::from(5);
+/// ```
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, Display, From, Serialize, Deserialize)]
+#[display("ClientId({_0})")]
+#[serde(transparent)]
+pub struct ClientId(u16);
+
+/// Represents a client's account.
+/// ```rust
+/// use challenge_transaction_engine::types::{Client, ClientId};
+///
+/// let client = Client::new(ClientId::from(5));
+/// ``````
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+#[display(
+    "Client(id: {id}, available: {available}, held: {held}, total: {total}, locked: {locked})"
+)]
+pub struct Client {
+    #[serde(rename = "client")]
+    id: ClientId,
+    available: Amount,
+    held: Amount,
+    total: Amount,
+    locked: bool,
+}
+
+impl Client {
+    /// Creates a new client with the given ID and zeroed amounts.
+    pub fn new(id: ClientId) -> Self {
+        Self {
+            id,
+            available: Default::default(),
+            held: Default::default(),
+            total: Default::default(),
+            locked: Default::default(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rust_decimal::dec;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn test_client_id_deserialization() {
+        let client_id = ClientId::from(5);
+
+        let s = serde_json::to_string(&client_id).unwrap();
+        assert_eq!(s, "5");
+
+        let client_id: ClientId = serde_json::from_str(&s).unwrap();
+        assert_eq!(client_id, ClientId::from(5));
+    }
+
+    #[test]
+    fn test_client_serialization() {
+        let clients = vec![
+            Client {
+                id: ClientId::from(5),
+                available: Amount::from(dec!(100.23)),
+                held: Amount::from(dec!(15.18)),
+                total: Amount::from(dec!(115.41)),
+                locked: false,
+            },
+            Client {
+                id: ClientId::from(7),
+                available: Amount::from(dec!(77.33)),
+                held: Amount::from(dec!(25.18)),
+                total: Amount::from(dec!(3.5)),
+                locked: true,
+            },
+        ];
+
+        let s = serde_json::to_string_pretty(&clients).unwrap();
+        assert_eq!(
+            s,
+            r#"[
+  {
+    "client": 5,
+    "available": 100.23,
+    "held": 15.18,
+    "total": 115.41,
+    "locked": false
+  },
+  {
+    "client": 7,
+    "available": 77.33,
+    "held": 25.18,
+    "total": 3.5,
+    "locked": true
+  }
+]"#
+        );
+    }
+}
