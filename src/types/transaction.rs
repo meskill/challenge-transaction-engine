@@ -15,31 +15,41 @@ pub struct TxId(u32);
 
 #[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
-pub enum Transaction {
-    #[display("Deposit(client: {client}, tx: {tx}, amount: {amount})")]
-    Deposit {
-        client: ClientId,
-        tx: TxId,
-        amount: Amount,
-    },
-    #[display("Withdraw(client: {client}, tx: {tx}, amount: {amount})")]
-    Withdrawal {
-        client: ClientId,
-        tx: TxId,
-        amount: Amount,
-    },
+pub enum TransactionType {
+    #[display("Deposit for {amount}")]
+    Deposit { amount: Amount },
+    #[display("Withdrawal for {amount}")]
+    Withdrawal { amount: Amount },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+#[display("Transaction(client: {client}, tx: {tx}, type: {transaction})")]
+pub struct Transaction {
+    tx: TxId,
+    client: ClientId,
+    #[serde(flatten)]
+    transaction: TransactionType,
 }
 
 /// Represents a dispute-related transaction.
 #[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
-pub enum Dispute {
-    #[display("DisputeInit(client: {client}, tx: {tx})")]
-    Dispute { client: ClientId, tx: TxId },
-    #[display("DisputeResolve(client: {client}, tx: {tx})")]
-    Resolve { client: ClientId, tx: TxId },
-    #[display("DisputeChargeback(client: {client}, tx: {tx})")]
-    Chargeback { client: ClientId, tx: TxId },
+pub enum DisputeType {
+    #[display("DisputeInit")]
+    Dispute,
+    #[display("DisputeResolve")]
+    Resolve,
+    #[display("DisputeChargeback")]
+    Chargeback,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+#[display("Dispute(type: {dispute}, client: {client}, tx: {tx})")]
+pub struct Dispute {
+    tx: TxId,
+    client: ClientId,
+    #[serde(flatten)]
+    dispute: DisputeType,
 }
 
 /// Represents a transaction: deposit, withdraw, or dispute-related.
@@ -95,28 +105,35 @@ mod tests {
         assert_eq!(
             txs,
             vec![
-                TransactionUpdate::Transaction(Transaction::Deposit {
-                    client: ClientId::from(1),
+                TransactionUpdate::Transaction(Transaction {
                     tx: TxId::from(2),
-                    amount: Amount::from(dec!(100.23))
+                    client: ClientId::from(1),
+                    transaction: TransactionType::Deposit {
+                        amount: Amount::from(dec!(100.23))
+                    }
                 }),
-                TransactionUpdate::Transaction(Transaction::Withdrawal {
-                    client: ClientId::from(3),
+                TransactionUpdate::Transaction(Transaction {
                     tx: TxId::from(5),
-                    amount: Amount::from(dec!(100.23))
+                    client: ClientId::from(3),
+                    transaction: TransactionType::Withdrawal {
+                        amount: Amount::from(dec!(100.23))
+                    }
                 }),
-                TransactionUpdate::Dispute(Dispute::Dispute {
+                TransactionUpdate::Dispute(Dispute {
+                    tx: TxId::from(11),
                     client: ClientId::from(7),
-                    tx: TxId::from(11)
+                    dispute: DisputeType::Dispute
                 }),
-                TransactionUpdate::Dispute(Dispute::Resolve {
+                TransactionUpdate::Dispute(Dispute {
+                    tx: TxId::from(17),
                     client: ClientId::from(13),
-                    tx: TxId::from(17)
+                    dispute: DisputeType::Resolve
                 }),
-                TransactionUpdate::Dispute(Dispute::Chargeback {
+                TransactionUpdate::Dispute(Dispute {
+                    tx: TxId::from(23),
                     client: ClientId::from(19),
-                    tx: TxId::from(23)
-                })
+                    dispute: DisputeType::Chargeback
+                }),
             ]
         );
     }
@@ -146,27 +163,34 @@ chargeback, 19, 23,
         assert_eq!(
             txs,
             vec![
-                TransactionUpdate::Transaction(Transaction::Deposit {
-                    client: ClientId::from(1),
+                TransactionUpdate::Transaction(Transaction {
                     tx: TxId::from(2),
-                    amount: Amount::from(dec!(100.23))
+                    client: ClientId::from(1),
+                    transaction: TransactionType::Deposit {
+                        amount: Amount::from(dec!(100.23))
+                    }
                 }),
-                TransactionUpdate::Transaction(Transaction::Withdrawal {
-                    client: ClientId::from(3),
+                TransactionUpdate::Transaction(Transaction {
                     tx: TxId::from(5),
-                    amount: Amount::from(dec!(15.5))
+                    client: ClientId::from(3),
+                    transaction: TransactionType::Withdrawal {
+                        amount: Amount::from(dec!(15.5))
+                    }
                 }),
-                TransactionUpdate::Dispute(Dispute::Dispute {
+                TransactionUpdate::Dispute(Dispute {
+                    tx: TxId::from(11),
                     client: ClientId::from(7),
-                    tx: TxId::from(11)
+                    dispute: DisputeType::Dispute
                 }),
-                TransactionUpdate::Dispute(Dispute::Resolve {
+                TransactionUpdate::Dispute(Dispute {
+                    tx: TxId::from(17),
                     client: ClientId::from(13),
-                    tx: TxId::from(17)
+                    dispute: DisputeType::Resolve
                 }),
-                TransactionUpdate::Dispute(Dispute::Chargeback {
+                TransactionUpdate::Dispute(Dispute {
+                    tx: TxId::from(23),
                     client: ClientId::from(19),
-                    tx: TxId::from(23)
+                    dispute: DisputeType::Chargeback
                 }),
             ]
         );
