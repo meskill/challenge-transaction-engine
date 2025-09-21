@@ -123,21 +123,16 @@ where
                                 fail_or_continue!(EngineError::DisputeNotFound { tx });
                             };
 
+                            if dispute.state != DisputeState::Active {
+                                fail_or_continue!(EngineError::DisputeAlreadyFinalized {
+                                    tx,
+                                    state: dispute.state
+                                });
+                            }
+
                             dispute.clone()
                         }
                     };
-
-                    if matches!(
-                        dispute.dispute,
-                        DisputeType::Resolve | DisputeType::Chargeback
-                    ) {
-                        if existing_dispute.state != DisputeState::Active {
-                            fail_or_continue!(EngineError::DisputeAlreadyFinalized {
-                                tx,
-                                state: existing_dispute.state
-                            });
-                        }
-                    }
 
                     let transaction_type = transaction.transaction.clone();
 
@@ -159,8 +154,8 @@ where
                                 }
                                 // NOTE: original challenge doesn't specify disputes for withdrawals,
                                 // but we still handle it the best we can
-                                TransactionType::Withdrawal { amount } => {
-                                    client.held += amount;
+                                TransactionType::Withdrawal { .. } => {
+                                    // Do nothing
                                 }
                             }
 
@@ -176,8 +171,8 @@ where
                                     );
                                     client.held -= amount;
                                 }
-                                TransactionType::Withdrawal { amount } => {
-                                    client.held -= amount;
+                                TransactionType::Withdrawal { .. } => {
+                                    // Do nothing
                                 }
                             }
 
@@ -194,11 +189,6 @@ where
                                     client.locked = true;
                                 }
                                 TransactionType::Withdrawal { amount } => {
-                                    assert!(
-                                        client.held >= amount,
-                                        "Client held amount should be greater than or equal to the disputed amount"
-                                    );
-                                    client.held -= amount;
                                     client.available += amount;
                                     client.locked = true;
                                 }
@@ -226,6 +216,7 @@ mod tests {
     use rust_decimal::dec;
 
     use super::*;
+    use crate::ser_deser::csv::{FromCsv, IntoCsv};
     use crate::types::{Amount, ClientId, Dispute, Transaction, TxId};
 
     fn test_fail_engine_process<S: TransactionEngineStore + Default>(
@@ -260,6 +251,23 @@ mod tests {
                 .run(transactions)
                 .and_then(|_| get_clients(&no_fail)),
         )
+    }
+
+    fn read_transactions_from_csv(s: &str) -> Vec<TransactionUpdate> {
+        let mut reader = csv::ReaderBuilder::new()
+            .flexible(true)
+            .trim(csv::Trim::All)
+            .from_reader(s.as_bytes());
+
+        <Vec<TransactionUpdate> as FromCsv>::from_csv(&mut reader).unwrap()
+    }
+
+    fn clients_to_csv<'a>(clients: impl Iterator<Item = &'a Client>) -> String {
+        let mut writer = csv::Writer::from_writer(Vec::new());
+
+        clients.into_csv(&mut writer).unwrap();
+
+        String::from_utf8(writer.into_inner().unwrap()).unwrap()
     }
 
     #[test_log::test]
@@ -344,5 +352,286 @@ mod tests {
 
         assert_eq!(with_fail.as_ref(), Ok(&expected));
         assert_eq!(no_fail.as_ref(), Ok(&expected));
+    }
+
+    #[test_log::test]
+    fn test_deposit_dispute() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 5.0
+            dispute, 1, 1,
+            deposit, 2, 2, 10.0
+            dispute, 2, 2,
+            deposit, 3, 3, 8.0
+            chargeback, 2, 2,
+            dispute, 3, 3,
+            resolve, 1, 1,"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        let expected = r#"client,available,held,total,locked
+1,5.0,0.0,5.0,false
+2,0.0,0.0,0.0,true
+3,0.0,8.0,8.0,false
+"#;
+
+        assert_eq!(clients_to_csv(with_fail.unwrap().iter()), expected,);
+
+        assert_eq!(clients_to_csv(no_fail.unwrap().iter()), expected,);
+    }
+
+    #[test_log::test]
+    fn test_withdraw_dispute() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 11, 5.0
+            withdrawal, 1, 1, 3.0
+            dispute, 1, 1,
+            deposit, 2, 22, 10.0
+            withdrawal, 2, 2, 5.0
+            deposit, 3, 33, 8.0
+            withdrawal, 3, 3, 3.0
+            dispute, 2, 2,
+            chargeback, 2, 2,
+            dispute, 3, 3,
+            resolve, 1, 1,"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        let expected = r#"client,available,held,total,locked
+1,2.0,0.0,2.0,false
+2,10.0,0.0,10.0,true
+3,5.0,0.0,5.0,false
+"#;
+
+        assert_eq!(clients_to_csv(with_fail.unwrap().iter()), expected,);
+
+        assert_eq!(clients_to_csv(no_fail.unwrap().iter()), expected,);
+    }
+
+    #[test_log::test]
+    fn test_insufficient_funds_withdraw() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 1.0
+            deposit, 2, 1, 1.0
+            withdrawal, 2, 2, 25"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::InsufficientFundsWithdrawal {
+                client: ClientId::from(2)
+            }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,1.0,0.0,1.0,false
+2,1.0,0.0,1.0,false
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_insufficient_funds_dispute() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 5.0
+            withdrawal, 1, 2, 3
+            dispute, 1, 1, "#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::InsufficientFundsDispute {
+                client: ClientId::from(1),
+                tx: TxId::from(1)
+            }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,2.0,0.0,2.0,false
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_client_account_locked() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 3, 1, 5.0
+            deposit, 3, 2, 2.0
+            dispute, 3, 1,
+            chargeback, 3, 1,
+            deposit, 3, 3, 5
+            withdrawal, 3, 4, 2"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::ClientAccountLocked {
+                client: ClientId::from(3)
+            }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+3,2.0,0.0,2.0,true
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_dispute_transaction_not_found() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 5.0
+            deposit, 1, 2, 2.0
+            dispute, 1, 3,"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::DisputeTransactionNotFound { tx: TxId::from(3) }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,7.0,0.0,7.0,false
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_dispute_transaction_client_mismatch() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 5.0
+            deposit, 1, 2, 2.0
+            dispute, 3, 1,"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::DisputeTransactionClientMismatch {
+                tx: TxId::from(1),
+                requested_client: ClientId::from(3),
+                actual_client: ClientId::from(1)
+            }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,7.0,0.0,7.0,false
+3,0.0,0.0,0.0,false
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_dispute_already_exists() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 5.0
+            dispute, 1, 1,
+            dispute, 1, 1,"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::DisputeAlreadyExists {
+                tx: TxId::from(1),
+                state: DisputeState::Active
+            }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,0.0,5.0,5.0,false
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_dispute_not_found() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 3.0
+            chargeback, 1, 1,
+            resolve, 1, 1, "#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::DisputeNotFound { tx: TxId::from(1) }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,3.0,0.0,3.0,false
+"#
+        );
+    }
+
+    #[test_log::test]
+    fn test_dispute_already_finalized() {
+        let transactions = read_transactions_from_csv(
+            r#"type, client, tx, amount
+            deposit, 1, 1, 5.0
+            dispute, 1, 1,
+            resolve, 1, 1,
+            chargeback, 1, 1,"#,
+        );
+
+        let (with_fail, no_fail) =
+            test_fail_engine_process::<InMemoryTransactionEngine>(transactions);
+
+        assert_eq!(
+            with_fail.unwrap_err(),
+            EngineError::DisputeAlreadyFinalized {
+                tx: TxId::from(1),
+                state: DisputeState::Resolved
+            }
+        );
+
+        assert_eq!(
+            clients_to_csv(no_fail.unwrap().iter()),
+            r#"client,available,held,total,locked
+1,5.0,0.0,5.0,false
+"#
+        );
     }
 }

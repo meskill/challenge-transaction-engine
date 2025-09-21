@@ -18,7 +18,7 @@ pub struct Dispute {
 impl Dispute {
     pub fn resolve(self) -> Self {
         assert!(
-            self.state != DisputeState::Active,
+            self.state == DisputeState::Active,
             "Cannot resolve already finalized dispute"
         );
 
@@ -29,7 +29,7 @@ impl Dispute {
 
     pub fn chargeback(self) -> Self {
         assert!(
-            self.state != DisputeState::Chargebacked,
+            self.state == DisputeState::Active,
             "Cannot resolve already finalized dispute"
         );
 
