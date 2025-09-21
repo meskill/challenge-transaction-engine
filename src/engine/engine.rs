@@ -8,7 +8,7 @@ use crate::types::{Client, DisputeType, TransactionType, TransactionUpdate};
 
 /// Transaction engine to process transactions.
 #[derive(Builder)]
-struct TransactionEngine<S> {
+pub struct TransactionEngine<S> {
     /// Whether to fail on error encountered during processing.
     /// If false, errors are logged and processing continues.
     #[builder(default)]

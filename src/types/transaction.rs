@@ -60,21 +60,10 @@ pub enum TransactionUpdate {
     Dispute(Dispute),
 }
 
-impl TransactionUpdate {
-    /// Create a `TransactionUpdate` from a csv deserialized record.
-    ///
-    /// Used as a workaround for the issue of `csv` + `serde` not supporting enums properly
-    /// See [issue](https://github.com/BurntSushi/rust-csv/issues/211)
-    pub fn from_csv_record(
-        record: serde_json::Map<String, serde_json::Value>,
-    ) -> Result<Self, serde_json::Error> {
-        let json_value = serde_json::Value::Object(record.into());
-        Ok(serde_json::from_value(json_value)?)
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use crate::ser_deser::csv::FromCsv;
+
     use super::*;
     use rust_decimal::dec;
 
@@ -154,11 +143,7 @@ chargeback, 19, 23,
                 .as_bytes(),
             );
 
-        let records = rdr.deserialize();
-
-        let txs: Vec<TransactionUpdate> = records
-            .map(|r| TransactionUpdate::from_csv_record(r.unwrap()).unwrap())
-            .collect();
+        let txs = <Vec<TransactionUpdate> as FromCsv>::from_csv(&mut rdr).unwrap();
 
         assert_eq!(
             txs,

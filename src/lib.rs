@@ -5,4 +5,5 @@ extern crate serde;
 
 pub mod engine;
 pub mod hashmap;
+pub mod ser_deser;
 pub mod types;
