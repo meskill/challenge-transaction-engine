@@ -1,4 +1,4 @@
-use crate::engine::dispute::Dispute;
+use crate::transaction_engine::dispute::Dispute;
 use crate::types::{Client, ClientId, Transaction, TxId};
 
 /// Transaction engine store trait for accessing clients, transactions, and disputes data.

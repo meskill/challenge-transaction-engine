@@ -30,7 +30,7 @@ where
     fn from_csv_record(
         record: serde_json::Map<String, serde_json::Value>,
     ) -> Result<Self, FromCsvRecordError> {
-        let json_value = serde_json::Value::Object(record.into());
+        let json_value = serde_json::Value::Object(record);
         Ok(serde_json::from_value(json_value)?)
     }
 }

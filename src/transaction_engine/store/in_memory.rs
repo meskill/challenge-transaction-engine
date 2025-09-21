@@ -1,6 +1,6 @@
 use super::traits::TransactionEngineStore;
-use crate::engine::dispute::Dispute;
 use crate::hashmap::HashMap;
+use crate::transaction_engine::dispute::Dispute;
 use crate::types::{Client, ClientId, Transaction, TxId};
 
 /// In-memory storage for the transactions data.

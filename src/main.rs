@@ -1,5 +1,7 @@
-use challenge_transaction_engine::engine::{InMemoryTransactionEngine, TransactionEngine};
 use challenge_transaction_engine::ser_deser::csv::{FromCsv, IntoCsv};
+use challenge_transaction_engine::transaction_engine::{
+    InMemoryTransactionEngine, TransactionEngine,
+};
 use challenge_transaction_engine::types::TransactionUpdate;
 use clap::Parser;
 

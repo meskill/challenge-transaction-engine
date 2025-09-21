@@ -1,9 +1,9 @@
 use bon::Builder;
 
 use super::store::traits::TransactionEngineStore;
-use crate::engine::dispute::{Dispute, DisputeState};
-use crate::engine::error::EngineError;
-use crate::engine::store::in_memory::InMemoryTransactionEngine;
+use crate::transaction_engine::dispute::{Dispute, DisputeState};
+use crate::transaction_engine::error::EngineError;
+use crate::transaction_engine::store::in_memory::InMemoryTransactionEngine;
 use crate::types::{Client, DisputeType, TransactionType, TransactionUpdate};
 
 /// Transaction engine to process transactions.
@@ -17,9 +17,9 @@ pub struct TransactionEngine<S> {
     store: S,
 }
 
-impl TransactionEngine<InMemoryTransactionEngine> {
+impl Default for TransactionEngine<InMemoryTransactionEngine> {
     /// Create a new transaction engine with in-memory store.
-    pub fn new() -> Self {
+    fn default() -> Self {
         let store = InMemoryTransactionEngine::new();
 
         TransactionEngine::builder()

@@ -1,4 +1,4 @@
-use crate::engine::dispute::DisputeState;
+use crate::transaction_engine::dispute::DisputeState;
 use crate::types::{ClientId, TxId};
 
 #[derive(Debug, Display, Clone, From, Error, PartialEq, Eq)]
