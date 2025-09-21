@@ -47,7 +47,7 @@ where
                 if self.fail_on_error {
                     return Err(error);
                 } else {
-                    tracing::error!(?error, "{}", error);
+                    tracing::error!("Got an error during processing: {}, skipping", error);
                     continue;
                 }
             };
