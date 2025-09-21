@@ -21,10 +21,19 @@ pub struct ClientId(u16);
 /// let client = Client::new(ClientId::from(5));
 /// ``````
 #[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
-#[display(
-    "Client(id: {id}, available: {available}, held: {held}, total: {total}, locked: {locked})"
-)]
+#[display("Client(id: {id}, available: {available}, held: {held}, locked: {locked})")]
+#[serde(into = "ClientSerialized")]
 pub struct Client {
+    #[serde(rename = "client")]
+    id: ClientId,
+    available: Amount,
+    held: Amount,
+    locked: bool,
+}
+
+/// Custom serialization intermediate type for `Client` to serialize calculated `total` field.
+#[derive(Serialize)]
+pub struct ClientSerialized {
     #[serde(rename = "client")]
     id: ClientId,
     available: Amount,
@@ -40,8 +49,21 @@ impl Client {
             id,
             available: Default::default(),
             held: Default::default(),
-            total: Default::default(),
             locked: Default::default(),
+        }
+    }
+}
+
+impl From<Client> for ClientSerialized {
+    fn from(client: Client) -> Self {
+        let total = client.available + client.held;
+
+        Self {
+            id: client.id,
+            available: client.available,
+            held: client.held,
+            total,
+            locked: client.locked,
         }
     }
 }
@@ -71,14 +93,12 @@ mod tests {
                 id: ClientId::from(5),
                 available: Amount::from(dec!(100.23)),
                 held: Amount::from(dec!(15.18)),
-                total: Amount::from(dec!(115.41)),
                 locked: false,
             },
             Client {
                 id: ClientId::from(7),
                 available: Amount::from(dec!(77.33)),
                 held: Amount::from(dec!(25.18)),
-                total: Amount::from(dec!(3.5)),
                 locked: true,
             },
         ];
@@ -98,7 +118,7 @@ mod tests {
     "client": 7,
     "available": 77.33,
     "held": 25.18,
-    "total": 3.5,
+    "total": 102.51,
     "locked": true
   }
 ]"#
@@ -112,14 +132,12 @@ mod tests {
                 id: ClientId::from(5),
                 available: Amount::from(dec!(100.23)),
                 held: Amount::from(dec!(15.18)),
-                total: Amount::from(dec!(115.41)),
                 locked: false,
             },
             Client {
                 id: ClientId::from(7),
                 available: Amount::from(dec!(77.33)),
                 held: Amount::from(dec!(25.18)),
-                total: Amount::from(dec!(3.5)),
                 locked: true,
             },
         ];
@@ -137,7 +155,7 @@ mod tests {
             str::from_utf8(&buf).unwrap(),
             r#"client,available,held,total,locked
 5,100.23,15.18,115.41,false
-7,77.33,25.18,3.5,true
+7,77.33,25.18,102.51,true
 "#
         );
     }

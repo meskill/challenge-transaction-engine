@@ -55,7 +55,9 @@ impl TransactionUpdate {
     ///
     /// Used as a workaround for the issue of `csv` + `serde` not supporting enums properly
     /// See [issue](https://github.com/BurntSushi/rust-csv/issues/211)
-    pub fn from_csv_record(record: serde_json::Map<String, serde_json::Value>) -> Result<Self, serde_json::Error> {
+    pub fn from_csv_record(
+        record: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Self, serde_json::Error> {
         let json_value = serde_json::Value::Object(record.into());
         Ok(serde_json::from_value(json_value)?)
     }
@@ -138,9 +140,7 @@ chargeback, 19, 23,
         let records = rdr.deserialize();
 
         let txs: Vec<TransactionUpdate> = records
-            .map(|r| {
-                TransactionUpdate::from_csv_record(r.unwrap()).unwrap()
-            })
+            .map(|r| TransactionUpdate::from_csv_record(r.unwrap()).unwrap())
             .collect();
 
         assert_eq!(
